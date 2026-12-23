@@ -1,0 +1,1331 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>旅行分帳計算機 - 輕鬆管理共同開支</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 Inter 與 Noto Sans TC 字體 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    },
+                    colors: {
+                        lavender: {
+                            50: '#F3EFFE',
+                            100: '#EDE9FE',
+                            200: '#DDD6FE',
+                            300: '#C4B5FD',
+                            400: '#A78BFA',
+                            500: '#8B5CF6',
+                            600: '#7C3AED',
+                            700: '#6D28D9',
+                            800: '#5B21B6',
+                            900: '#2E1065',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 純色淡紫色扁平化主題（無任何漸變） */
+        body {
+            background-color: #F3EFFE;
+            color: #2E1065;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .tab-active {
+            color: #7C3AED;
+            border-bottom: 3px solid #7C3AED;
+            background-color: #F3EFFE;
+        }
+        .modal-enter {
+            animation: modalFadeIn 0.2s ease-out forwards;
+        }
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: scale(0.96) translateY(8px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        /* 隱藏數字輸入框上下箭頭 */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+    </style>
+</head>
+<body class="antialiased pb-24 md:pb-12">
+
+    <!-- 頂部 Header：純色淡紫扁平化設計 -->
+    <header class="bg-[#EDE9FE] text-[#2E1065] border-b border-[#DDD6FE] sticky top-0 z-30">
+        <div class="max-w-3xl mx-auto px-4 pt-5 pb-4">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex-1 min-w-0">
+                    <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                        <span class="text-xs font-semibold bg-white text-[#6D28D9] border border-[#DDD6FE] px-2.5 py-0.5 rounded-full tracking-wide">✈️ 旅行分帳工具</span>
+                        <!-- 頂部快速切換結算貨幣 -->
+                        <div class="inline-flex items-center bg-white border border-[#DDD6FE] rounded-full px-2.5 py-0.5 text-xs">
+                            <span class="text-[#6D28D9] mr-1">結算:</span>
+                            <select id="headerBaseCurrencySelect" onchange="changeBaseCurrency(this.value)"
+                                class="bg-transparent text-[#2E1065] font-bold focus:outline-none cursor-pointer">
+                                <!-- JavaScript 動態填入 -->
+                            </select>
+                        </div>
+                    </div>
+                    <!-- 可自訂旅行標題 -->
+                    <div class="flex items-center gap-2">
+                        <h1 id="tripTitleDisplay" class="text-xl sm:text-2xl font-bold text-[#2E1065] truncate cursor-pointer hover:underline decoration-[#8B5CF6] underline-offset-4" title="點擊此處修改旅行名稱">
+                            我的旅行
+                        </h1>
+                        <button type="button" onclick="openEditTitleModal()" class="p-1.5 rounded-full bg-white text-[#6D28D9] border border-[#DDD6FE] hover:bg-[#DDD6FE] transition shrink-0" aria-label="修改旅行標題">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 總支出卡片 -->
+                <div class="bg-white border border-[#DDD6FE] rounded-2xl px-4 py-2 text-right shrink-0">
+                    <div id="totalExpenseLabel" class="text-[11px] text-[#6D28D9] font-medium">總支出 (CNY)</div>
+                    <div id="totalExpenseDisplay" class="text-lg sm:text-2xl font-bold text-[#2E1065] tracking-tight">¥ 0.00</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 分頁切換 (Tabs) -->
+        <nav class="bg-white border-t border-[#DDD6FE]">
+            <div class="max-w-3xl mx-auto grid grid-cols-3">
+                <button type="button" onclick="switchTab('expenses')" id="tabBtn-expenses" class="tab-active py-3.5 px-2 text-sm font-bold flex items-center justify-center gap-1.5 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
+                    <span>支出記錄</span>
+                </button>
+                <button type="button" onclick="switchTab('settings')" id="tabBtn-settings" class="py-3.5 px-2 text-sm font-medium text-[#2E1065]/60 hover:text-[#7C3AED] flex items-center justify-center gap-1.5 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                    <span>成員與匯率</span>
+                </button>
+                <button type="button" onclick="switchTab('settle')" id="tabBtn-settle" class="py-3.5 px-2 text-sm font-medium text-[#2E1065]/60 hover:text-[#7C3AED] flex items-center justify-center gap-1.5 transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                    <span>結算明細</span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- 主要內容區域 -->
+    <main class="max-w-3xl mx-auto px-4 pt-5 space-y-5">
+
+        <!-- ================= 分頁一：支出記錄 ================= -->
+        <section id="tab-expenses" class="space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-[#2E1065] flex items-center gap-2">
+                    <span>消費清單</span>
+                    <span id="expenseCountBadge" class="text-xs font-semibold bg-[#DDD6FE] text-[#5B21B6] px-2.5 py-0.5 rounded-full">0 筆</span>
+                </h2>
+                <button type="button" onclick="openExpenseModal()" class="bg-[#8B5CF6] hover:bg-[#7C3AED] active:scale-95 text-white text-sm font-bold px-4 py-2.5 rounded-xl flex items-center gap-1.5 transition">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
+                    <span>新增支出</span>
+                </button>
+            </div>
+
+            <!-- 支出列表容器 -->
+            <div id="expenseList" class="space-y-3">
+                <!-- JavaScript 動態插入支出卡片 -->
+            </div>
+
+            <!-- 空白狀態提示 -->
+            <div id="emptyExpenseState" class="hidden bg-white rounded-2xl border border-dashed border-[#C4B5FD] p-10 text-center">
+                <div class="w-16 h-16 bg-[#EDE9FE] text-[#7C3AED] rounded-full flex items-center justify-center mx-auto mb-3 text-3xl">🧾</div>
+                <p class="font-bold text-[#2E1065] mb-1">目前尚無支出紀錄</p>
+                <p class="text-sm text-[#2E1065]/60 mb-4">點擊上方「新增支出」開始記錄旅途中的開銷吧！</p>
+                <button type="button" onclick="openExpenseModal()" class="bg-[#8B5CF6] hover:bg-[#7C3AED] text-white text-sm font-bold px-5 py-2.5 rounded-xl transition">立即新增支出</button>
+            </div>
+        </section>
+
+        <!-- ================= 分頁二：成員與匯率 ================= -->
+        <section id="tab-settings" class="hidden space-y-5">
+            <!-- 卡片一：旅行成員管理 -->
+            <div class="bg-white rounded-2xl border border-[#DDD6FE] p-5">
+                <div class="flex items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-[#2E1065]">旅行成員管理</h2>
+                        <p class="text-xs text-[#2E1065]/60">新增或管理本次旅行共同分攤費用的成員</p>
+                    </div>
+                    <button type="button" onclick="confirmClearMembers()" class="text-xs text-rose-600 hover:text-rose-700 font-bold px-2.5 py-1.5 rounded-lg hover:bg-rose-50 transition shrink-0">
+                        一鍵清空成員
+                    </button>
+                </div>
+
+                <!-- 新增成員表單 -->
+                <form onsubmit="addMember(event)" class="flex gap-2 mb-4">
+                    <input type="text" id="newMemberInput" placeholder="輸入成員名稱，例如：成員A" maxlength="12"
+                        class="flex-1 bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-4 py-2.5 text-sm text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6] transition">
+                    <button type="submit" class="bg-[#8B5CF6] hover:bg-[#7C3AED] active:scale-95 text-white font-bold text-sm px-5 py-2.5 rounded-xl shrink-0 transition">
+                        新增
+                    </button>
+                </form>
+
+                <!-- 成員標籤列表 -->
+                <div id="memberList" class="flex flex-wrap gap-2">
+                    <!-- JavaScript 動態插入成員 -->
+                </div>
+            </div>
+
+            <!-- 卡片二：結算貨幣與匯率設定 -->
+            <div class="bg-white rounded-2xl border border-[#DDD6FE] p-5 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EDE9FE]">
+                    <div>
+                        <h2 class="text-base font-bold text-[#2E1065]">結算貨幣與匯率設定</h2>
+                        <p class="text-xs text-[#2E1065]/60">自由選擇結算時使用的基準貨幣，匯率將自動換算</p>
+                    </div>
+                    <!-- 選擇結算基準貨幣 -->
+                    <div class="flex items-center gap-2 bg-[#EDE9FE] px-3 py-2 rounded-xl border border-[#DDD6FE] shrink-0">
+                        <label for="baseCurrencySelect" class="text-xs font-bold text-[#5B21B6] whitespace-nowrap">結算貨幣：</label>
+                        <select id="baseCurrencySelect" onchange="changeBaseCurrency(this.value)"
+                            class="bg-white border border-[#DDD6FE] rounded-lg px-2.5 py-1 text-sm font-bold text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
+                            <!-- JavaScript 動態填入 -->
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between text-xs text-[#2E1065]/70">
+                    <span id="rateFormulaHint">以下顯示：1 單位外幣 = ? 結算貨幣</span>
+                    <button type="button" onclick="resetDefaultRates()" class="text-[#7C3AED] hover:text-[#5B21B6] font-bold hover:underline">
+                        重設參考匯率
+                    </button>
+                </div>
+
+                <div id="currencyList" class="space-y-2.5">
+                    <!-- JavaScript 動態插入匯率輸入框 -->
+                </div>
+            </div>
+
+            <!-- 卡片三：資料管理與備份 -->
+            <div class="bg-white rounded-2xl border border-[#DDD6FE] p-5 space-y-4">
+                <div>
+                    <h2 class="text-base font-bold text-[#2E1065]">資料管理與備份</h2>
+                    <p class="text-xs text-[#2E1065]/60">您可以將目前的旅行帳目下載保存，或重置所有資料。</p>
+                </div>
+                <div class="flex flex-wrap gap-2.5">
+                    <button type="button" onclick="downloadCSV()" class="bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B21B6] border border-[#DDD6FE] font-bold text-sm px-4 py-2.5 rounded-xl flex items-center gap-1.5 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                        <span>下載 CSV</span>
+                    </button>
+                    <button type="button" onclick="downloadJSON()" class="bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B21B6] border border-[#DDD6FE] font-bold text-sm px-4 py-2.5 rounded-xl flex items-center gap-1.5 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
+                        <span>下載備份 JSON</span>
+                    </button>
+                    <button type="button" onclick="openResetModal()" class="bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 font-bold text-sm px-4 py-2.5 rounded-xl flex items-center gap-1.5 transition sm:ml-auto">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                        <span>重置所有資料</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================= 分頁三：結算明細 ================= -->
+        <section id="tab-settle" class="hidden space-y-5">
+            <!-- 還款方案（最簡化轉帳） -->
+            <div class="bg-white rounded-2xl border border-[#DDD6FE] p-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-base font-bold text-[#2E1065] flex items-center gap-2">
+                            <span>💸 最簡化還款方案</span>
+                        </h2>
+                        <p id="settleSubtitle" class="text-xs text-[#2E1065]/60">透過最少轉帳次數完成所有分帳</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="downloadCSV()" class="bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B21B6] border border-[#DDD6FE] font-bold text-sm px-3.5 py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            <span>下載 CSV</span>
+                        </button>
+                        <button type="button" onclick="copySettlementText()" class="bg-[#7C3AED] hover:bg-[#6D28D9] active:scale-95 text-white font-bold text-sm px-4 py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                            <span>複製結算結果</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="settlementPlanList" class="space-y-2.5">
+                    <!-- JavaScript 動態填入 -->
+                </div>
+            </div>
+
+            <!-- 每位成員帳目總覽表 -->
+            <div class="bg-white rounded-2xl border border-[#DDD6FE] p-5">
+                <h2 id="summaryTableTitle" class="text-base font-bold text-[#2E1065] mb-3">每位成員帳目明細</h2>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left">
+                        <thead class="text-xs text-[#6D28D9] border-b border-[#DDD6FE]">
+                            <tr>
+                                <th class="pb-2.5 font-bold">成員</th>
+                                <th class="pb-2.5 text-right font-bold">已墊付</th>
+                                <th class="pb-2.5 text-right font-bold">應分攤</th>
+                                <th class="pb-2.5 text-right font-bold">淨餘額</th>
+                            </tr>
+                        </thead>
+                        <tbody id="memberSummaryTable" class="divide-y divide-[#EDE9FE]">
+                            <!-- JavaScript 動態填入 -->
+                        </tbody>
+                    </table>
+                </div>
+                <p class="mt-3 text-[11px] text-[#2E1065]/50">※ 淨餘額為正數（+）代表應收回金額；負數（-）代表應補回金額。</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- 手機版浮動新增按鈕 (FAB) -->
+    <button type="button" id="fabAddExpense" onclick="openExpenseModal()"
+        class="md:hidden fixed bottom-6 right-5 z-20 w-14 h-14 bg-[#7C3AED] hover:bg-[#6D28D9] active:scale-95 text-white rounded-full shadow-lg flex items-center justify-center transition"
+        aria-label="新增支出">
+        <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
+    </button>
+
+    <!-- ================= Modal：新增 / 編輯支出 ================= -->
+    <div id="expenseModal" class="hidden fixed inset-0 z-50 bg-[#2E1065]/40 flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white w-full max-w-md rounded-3xl border border-[#DDD6FE] p-6 modal-enter my-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="expenseModalTitle" class="text-lg font-bold text-[#2E1065]">新增支出</h3>
+                <button type="button" onclick="closeExpenseModal()" class="w-8 h-8 rounded-full bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B21B6] flex items-center justify-center font-bold transition" aria-label="關閉">
+                    ✕
+                </button>
+            </div>
+
+            <form onsubmit="saveExpense(event)" class="space-y-4">
+                <input type="hidden" id="editingExpenseId" value="">
+
+                <!-- 項目名稱 -->
+                <div>
+                    <label for="expenseTitle" class="block text-sm font-bold text-[#2E1065] mb-1.5">項目名稱</label>
+                    <input type="text" id="expenseTitle" required maxlength="30" placeholder="例如：火鍋晚餐、地鐵車票"
+                        class="w-full bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-4 py-3 text-sm text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
+                </div>
+
+                <!-- 金額與幣種 -->
+                <div>
+                    <label for="expenseAmount" class="block text-sm font-bold text-[#2E1065] mb-1.5">金額與幣種</label>
+                    <div class="flex gap-2">
+                        <select id="expenseCurrency" onchange="updateLiveBasePreview()"
+                            class="w-28 bg-[#EDE9FE] border border-[#DDD6FE] rounded-xl px-3 py-3 text-sm font-bold text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
+                            <!-- JavaScript 動態填入 -->
+                        </select>
+                        <input type="number" id="expenseAmount" required step="0.01" min="0.01" placeholder="0.00" oninput="updateLiveBasePreview()"
+                            class="flex-1 bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-4 py-3 text-base font-bold text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
+                    </div>
+                    <div id="liveBasePreview" class="text-xs font-bold text-[#7C3AED] mt-1.5 text-right">
+                        折合約 ¥ 0.00
+                    </div>
+                </div>
+
+                <!-- 付款人與日期 -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="expensePayer" class="block text-sm font-bold text-[#2E1065] mb-1.5">付款人</label>
+                        <select id="expensePayer" required
+                            class="w-full bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-3 py-3 text-sm font-medium text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
+                            <!-- JavaScript 動態填入 -->
+                        </select>
+                    </div>
+                    <div>
+                        <label for="expenseDate" class="block text-sm font-bold text-[#2E1065] mb-1.5">日期</label>
+                        <input type="date" id="expenseDate"
+                            class="w-full bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-3 py-3 text-sm font-medium text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
+                    </div>
+                </div>
+
+                <!-- 參與分攤成員 -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-sm font-bold text-[#2E1065]">參與分攤成員（平均分攤）</label>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="toggleAllParticipants(true)" class="text-xs font-bold text-[#7C3AED] hover:underline">全選</button>
+                            <span class="text-[#C4B5FD]">|</span>
+                            <button type="button" onclick="toggleAllParticipants(false)" class="text-xs font-medium text-[#2E1065]/50 hover:underline">取消全選</button>
+                        </div>
+                    </div>
+                    <div id="participantsCheckboxes" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <!-- JavaScript 動態填入 -->
+                    </div>
+                    <p id="participantError" class="hidden text-xs text-rose-600 font-medium mt-1.5">請至少選擇一位參與分攤的成員！</p>
+                </div>
+
+                <!-- 備註 -->
+                <div>
+                    <label for="expenseNote" class="block text-sm font-bold text-[#2E1065] mb-1.5">備註（選填）</label>
+                    <input type="text" id="expenseNote" maxlength="60" placeholder="例如：已包含服務費、現金付款"
+                        class="w-full bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-4 py-2.5 text-sm text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
+                </div>
+
+                <!-- 按鈕區 -->
+                <div class="pt-2 flex gap-3">
+                    <button type="button" onclick="closeExpenseModal()" class="flex-1 bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#2E1065] font-bold py-3.5 rounded-xl text-sm transition">
+                        取消
+                    </button>
+                    <button type="submit" class="w-2/3 bg-[#7C3AED] hover:bg-[#6D28D9] active:scale-95 text-white font-bold py-3.5 rounded-xl text-sm transition">
+                        儲存記錄
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= Modal：尚無成員防呆提示 ================= -->
+    <div id="noMemberModal" class="hidden fixed inset-0 z-50 bg-[#2E1065]/40 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl border border-[#DDD6FE] p-6 modal-enter text-center">
+            <div class="w-12 h-12 bg-[#EDE9FE] text-[#7C3AED] rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">👥</div>
+            <h3 class="text-lg font-bold text-[#2E1065] mb-1.5">請先新增旅行成員</h3>
+            <p class="text-sm text-[#2E1065]/70 mb-5">目前成員名單為空，新增至少一位成員後即可記錄支出與選擇付款人。</p>
+            <div class="flex gap-2">
+                <button type="button" onclick="closeModal('noMemberModal')" class="flex-1 bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#2E1065] font-bold py-2.5 rounded-xl text-sm transition">稍後再說</button>
+                <button type="button" onclick="goToAddMember()" class="flex-1 bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-bold py-2.5 rounded-xl text-sm transition">前往新增成員</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= Modal：修改旅行標題 ================= -->
+    <div id="editTitleModal" class="hidden fixed inset-0 z-50 bg-[#2E1065]/40 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl border border-[#DDD6FE] p-6 modal-enter">
+            <h3 class="text-lg font-bold text-[#2E1065] mb-3">修改旅行標題</h3>
+            <form onsubmit="saveTripTitle(event)">
+                <input type="text" id="tripTitleInput" required maxlength="25" placeholder="例如：重慶之旅"
+                    class="w-full bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-4 py-3 text-sm text-[#2E1065] mb-4 focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
+                <div class="flex gap-2">
+                    <button type="button" onclick="closeModal('editTitleModal')" class="flex-1 bg-[#EDE9FE] text-[#2E1065] font-bold py-2.5 rounded-xl text-sm">取消</button>
+                    <button type="submit" class="flex-1 bg-[#7C3AED] text-white font-bold py-2.5 rounded-xl text-sm">確定</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= Modal：確認對話框 ================= -->
+    <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-[#2E1065]/40 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl border border-[#DDD6FE] p-6 modal-enter text-center">
+            <div class="w-12 h-12 bg-rose-100 text-rose-500 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">⚠️</div>
+            <h3 id="confirmTitle" class="text-lg font-bold text-[#2E1065] mb-1">確定要執行？</h3>
+            <p id="confirmMessage" class="text-sm text-[#2E1065]/60 mb-5">此操作無法復原。</p>
+            <div class="flex gap-2">
+                <button type="button" onclick="closeModal('confirmModal')" class="flex-1 bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#2E1065] font-bold py-2.5 rounded-xl text-sm transition">取消</button>
+                <button type="button" id="confirmActionBtn" class="flex-1 bg-rose-500 hover:bg-rose-600 text-white font-bold py-2.5 rounded-xl text-sm transition">確定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= Modal：重置所有資料選項 ================= -->
+    <div id="resetOptionsModal" class="hidden fixed inset-0 z-50 bg-[#2E1065]/40 flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-sm rounded-3xl border border-[#DDD6FE] p-6 modal-enter">
+            <div class="w-12 h-12 bg-rose-100 text-rose-500 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">🔄</div>
+            <h3 class="text-lg font-bold text-[#2E1065] text-center mb-1">重置所有資料</h3>
+            <p class="text-xs text-[#2E1065]/60 text-center mb-5">請選擇您要執行的重置方式，此操作將立即覆蓋現有紀錄：</p>
+            <div class="space-y-2.5">
+                <button type="button" onclick="executeClearAllData()" class="w-full bg-rose-500 hover:bg-rose-600 text-white font-bold py-3 rounded-xl text-sm transition">
+                    確認清空所有紀錄
+                </button>
+                <button type="button" onclick="closeModal('resetOptionsModal')" class="w-full bg-white hover:bg-[#F3EFFE] text-[#2E1065]/70 border border-[#DDD6FE] font-bold py-2.5 rounded-xl text-sm transition">
+                    取消
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast 提示訊息 -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[60] bg-[#2E1065] text-white text-sm font-medium px-5 py-2.5 rounded-full pointer-events-none opacity-0 transition-opacity duration-300 whitespace-nowrap">
+        已完成！
+    </div>
+
+    <script>
+        // ================= 資料結構與預設參考匯率 =================
+        const STORAGE_KEY = 'hk_travel_split_bill_v3_blank';
+
+        const DEFAULT_CURRENCIES = {
+            HKD: { name: '港幣 HKD', symbol: 'HK$', rateToHKD: 1 },
+            CNY: { name: '人民幣 CNY', symbol: '¥', rateToHKD: 1.07 },
+            JPY: { name: '日圓 JPY', symbol: 'JP¥', rateToHKD: 0.052 },
+            TWD: { name: '台幣 TWD', symbol: 'NT$', rateToHKD: 0.24 },
+            THB: { name: '泰銖 THB', symbol: '฿', rateToHKD: 0.22 },
+            KRW: { name: '韓圜 KRW', symbol: '₩', rateToHKD: 0.0058 },
+            USD: { name: '美金 USD', symbol: 'US$', rateToHKD: 7.78 },
+            EUR: { name: '歐羅 EUR', symbol: '€', rateToHKD: 8.45 },
+            SGD: { name: '新加坡元 SGD', symbol: 'S$', rateToHKD: 5.82 },
+            GBP: { name: '英鎊 GBP', symbol: '£', rateToHKD: 9.85 }
+        };
+
+        function buildRatesForBase(baseCode) {
+            const baseToHKD = DEFAULT_CURRENCIES[baseCode]?.rateToHKD || 1;
+            const result = {};
+            Object.entries(DEFAULT_CURRENCIES).forEach(([code, info]) => {
+                const rawRate = info.rateToHKD / baseToHKD;
+                result[code] = {
+                    name: info.name,
+                    symbol: info.symbol,
+                    rate: code === baseCode ? 1 : Number(rawRate.toPrecision(4))
+                };
+            });
+            return result;
+        }
+
+        function getTodayString() {
+            const d = new Date();
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function createDefaultData() {
+            const baseCurrency = 'CNY';
+            return {
+                tripTitle: '我的旅行',
+                baseCurrency,
+                members: [],
+                currencies: buildRatesForBase(baseCurrency),
+                expenses: []
+            };
+        }
+
+        let appData = loadData();
+        let activeTab = 'expenses';
+
+        // ================= 本地儲存 (localStorage) =================
+        function loadData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return createDefaultData();
+                const parsed = JSON.parse(raw);
+                const baseCurrency = (parsed.baseCurrency && DEFAULT_CURRENCIES[parsed.baseCurrency]) ? parsed.baseCurrency : 'CNY';
+                const defaultRates = buildRatesForBase(baseCurrency);
+                const mergedCurrencies = { ...defaultRates };
+                if (parsed.currencies) {
+                    Object.keys(DEFAULT_CURRENCIES).forEach(code => {
+                        if (parsed.currencies[code] && parseFloat(parsed.currencies[code].rate) > 0) {
+                            mergedCurrencies[code] = {
+                                ...defaultRates[code],
+                                rate: parseFloat(parsed.currencies[code].rate)
+                            };
+                        }
+                    });
+                }
+                mergedCurrencies[baseCurrency].rate = 1;
+
+                return {
+                    tripTitle: parsed.tripTitle || '我的旅行',
+                    baseCurrency,
+                    members: Array.isArray(parsed.members) ? parsed.members : [],
+                    currencies: mergedCurrencies,
+                    expenses: Array.isArray(parsed.expenses) ? parsed.expenses : []
+                };
+            } catch (e) {
+                console.error('讀取本地資料失敗:', e);
+                return createDefaultData();
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+            } catch (e) {
+                console.error('儲存資料失敗:', e);
+            }
+        }
+
+        // ================= 貨幣與工具函數 =================
+        function getBaseCurrencyInfo() {
+            return appData.currencies[appData.baseCurrency] || { name: '人民幣 CNY', symbol: '¥', rate: 1 };
+        }
+
+        function toBase(amount, currencyCode) {
+            if (currencyCode === appData.baseCurrency) return amount;
+            const cur = appData.currencies[currencyCode];
+            const rate = cur ? parseFloat(cur.rate) || 0 : 1;
+            return amount * rate;
+        }
+
+        function formatMoney(num) {
+            const isNoDecimal = appData.baseCurrency === 'JPY' || appData.baseCurrency === 'KRW';
+            return Number(num).toLocaleString('en-HK', {
+                minimumFractionDigits: isNoDecimal ? 0 : 2,
+                maximumFractionDigits: isNoDecimal ? 0 : 2
+            });
+        }
+
+        function formatBaseMoney(num) {
+            const info = getBaseCurrencyInfo();
+            return `${info.symbol} ${formatMoney(num)}`;
+        }
+
+        function changeBaseCurrency(newBaseCode) {
+            if (!DEFAULT_CURRENCIES[newBaseCode] || newBaseCode === appData.baseCurrency) return;
+            const oldRateOfNewBase = parseFloat(appData.currencies[newBaseCode]?.rate) || 1;
+
+            appData.baseCurrency = newBaseCode;
+            Object.keys(appData.currencies).forEach(code => {
+                if (code === newBaseCode) {
+                    appData.currencies[code].rate = 1;
+                } else {
+                    const currentRate = parseFloat(appData.currencies[code]?.rate) || 1;
+                    appData.currencies[code].rate = Number((currentRate / oldRateOfNewBase).toPrecision(4));
+                }
+            });
+
+            saveData();
+            renderAll();
+            showToast(`已切換結算貨幣為 ${newBaseCode}`);
+        }
+
+        function resetDefaultRates() {
+            appData.currencies = buildRatesForBase(appData.baseCurrency);
+            saveData();
+            renderAll();
+            showToast(`已重設為 ${appData.baseCurrency} 參考匯率`);
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            toast.textContent = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 2200);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // ================= 分頁切換 =================
+        function switchTab(tabName) {
+            activeTab = tabName;
+            ['expenses', 'settings', 'settle'].forEach(t => {
+                const section = document.getElementById(`tab-${t}`);
+                const btn = document.getElementById(`tabBtn-${t}`);
+                if (!section || !btn) return;
+                if (t === tabName) {
+                    section.classList.remove('hidden');
+                    btn.classList.add('tab-active');
+                    btn.classList.remove('text-[#2E1065]/60');
+                } else {
+                    section.classList.add('hidden');
+                    btn.classList.remove('tab-active');
+                    btn.classList.add('text-[#2E1065]/60');
+                }
+            });
+
+            const fab = document.getElementById('fabAddExpense');
+            if (fab) {
+                if (tabName === 'expenses') {
+                    fab.classList.remove('hidden');
+                } else {
+                    fab.classList.add('hidden');
+                }
+            }
+
+            if (tabName === 'settle') {
+                renderSettlement();
+            }
+        }
+
+        // ================= 整體渲染 =================
+        function renderAll() {
+            const titleEl = document.getElementById('tripTitleDisplay');
+            if (titleEl) titleEl.textContent = appData.tripTitle;
+            renderBaseCurrencySelectors();
+            renderTotalExpense();
+            renderExpenseList();
+            renderMembers();
+            renderCurrencies();
+            renderSettlement();
+        }
+
+        function renderBaseCurrencySelectors() {
+            const optionsHtml = Object.entries(appData.currencies)
+                .map(([code, cur]) => `<option value="${code}" class="text-slate-900">${code} - ${cur.name.split(' ')[0]}</option>`)
+                .join('');
+
+            const headerOptions = Object.keys(appData.currencies)
+                .map(code => `<option value="${code}" class="text-slate-900">${code}</option>`)
+                .join('');
+
+            const headerSel = document.getElementById('headerBaseCurrencySelect');
+            if (headerSel) {
+                headerSel.innerHTML = headerOptions;
+                headerSel.value = appData.baseCurrency;
+            }
+
+            const settingsSel = document.getElementById('baseCurrencySelect');
+            if (settingsSel) {
+                settingsSel.innerHTML = optionsHtml;
+                settingsSel.value = appData.baseCurrency;
+            }
+        }
+
+        function renderTotalExpense() {
+            const total = appData.expenses.reduce((sum, item) => sum + toBase(item.amount, item.currency), 0);
+            const labelEl = document.getElementById('totalExpenseLabel');
+            const displayEl = document.getElementById('totalExpenseDisplay');
+            if (labelEl) labelEl.textContent = `總支出 (${appData.baseCurrency})`;
+            if (displayEl) displayEl.textContent = formatBaseMoney(total);
+        }
+
+        // ================= 支出清單渲染 =================
+        function renderExpenseList() {
+            const container = document.getElementById('expenseList');
+            const emptyState = document.getElementById('emptyExpenseState');
+            const countBadge = document.getElementById('expenseCountBadge');
+            if (!container || !emptyState || !countBadge) return;
+
+            countBadge.textContent = `${appData.expenses.length} 筆`;
+
+            if (appData.expenses.length === 0) {
+                container.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            const sorted = [...appData.expenses].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+            container.innerHTML = sorted.map(item => {
+                const cur = appData.currencies[item.currency] || { symbol: item.currency, rate: 1 };
+                const baseAmount = toBase(item.amount, item.currency);
+                const isBaseCurrency = item.currency === appData.baseCurrency;
+                const partText = item.participants.length === appData.members.length && appData.members.length > 0
+                    ? `全員 (${item.participants.length}人)`
+                    : item.participants.join('、');
+
+                return `
+                    <div class="bg-white rounded-2xl p-4 border border-[#DDD6FE] hover:border-[#A78BFA] transition">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-2">
+                                    <h3 class="font-bold text-[#2E1065] text-base truncate">${escapeHtml(item.title)}</h3>
+                                    ${item.date ? `<span class="text-[11px] text-[#2E1065]/45 shrink-0">${escapeHtml(item.date.slice(5))}</span>` : ''}
+                                </div>
+                                <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#2E1065]/65">
+                                    <span class="inline-flex items-center gap-1 bg-[#EDE9FE] text-[#6D28D9] font-semibold px-2 py-0.5 rounded-md">
+                                        💳 付款人：${escapeHtml(item.payer)}
+                                    </span>
+                                    <span class="truncate max-w-[220px]" title="${escapeHtml(item.participants.join('、'))}">
+                                        👥 分攤：${escapeHtml(partText)}
+                                    </span>
+                                </div>
+                                ${item.note ? `<p class="mt-1.5 text-xs text-[#2E1065]/50">📝 ${escapeHtml(item.note)}</p>` : ''}
+                            </div>
+                            <div class="text-right shrink-0">
+                                <div class="font-bold text-[#2E1065] text-base">${formatBaseMoney(baseAmount)}</div>
+                                ${!isBaseCurrency ? `<div class="text-xs text-[#2E1065]/45 font-medium">${cur.symbol} ${Number(item.amount).toLocaleString()}</div>` : ''}
+                            </div>
+                        </div>
+
+                        <div class="mt-3 pt-2.5 border-t border-[#EDE9FE] flex items-center justify-end gap-2">
+                            <button type="button" onclick="openExpenseModal('${item.id}')" class="text-xs font-medium text-[#2E1065]/60 hover:text-[#6D28D9] px-2.5 py-1 rounded-lg hover:bg-[#F3EFFE] transition flex items-center gap-1">
+                                ✏️ 編輯
+                            </button>
+                            <button type="button" onclick="confirmDeleteExpense('${item.id}')" class="text-xs font-medium text-[#2E1065]/60 hover:text-rose-600 px-2.5 py-1 rounded-lg hover:bg-rose-50 transition flex items-center gap-1">
+                                🗑️ 刪除
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ================= 成員管理 =================
+        function renderMembers() {
+            const container = document.getElementById('memberList');
+            if (!container) return;
+            if (appData.members.length === 0) {
+                container.innerHTML = `<p class="text-sm text-[#2E1065]/50">目前尚無成員，請於上方輸入名稱並新增。</p>`;
+                return;
+            }
+            container.innerHTML = appData.members.map(name => `
+                <div class="inline-flex items-center gap-2 bg-[#EDE9FE] text-[#2E1065] font-medium text-sm pl-3.5 pr-2 py-1.5 rounded-full">
+                    <span>${escapeHtml(name)}</span>
+                    <button type="button" onclick="confirmDeleteMember('${escapeHtml(name)}')" class="w-5 h-5 rounded-full bg-[#DDD6FE] hover:bg-rose-500 hover:text-white flex items-center justify-center text-xs transition" title="刪除成員">
+                        ✕
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function addMember(e) {
+            e.preventDefault();
+            const input = document.getElementById('newMemberInput');
+            const name = input.value.trim();
+            if (!name) return;
+            if (appData.members.includes(name)) {
+                showToast('此名稱已存在於成員清單中');
+                return;
+            }
+            appData.members.push(name);
+            input.value = '';
+            saveData();
+            renderAll();
+            showToast(`已新增成員「${name}」`);
+        }
+
+        function confirmDeleteMember(name) {
+            openConfirm(
+                `確定刪除成員「${name}」嗎？`,
+                '已記錄的支出將會保留，但不建議刪除已有帳目的成員。',
+                () => {
+                    appData.members = appData.members.filter(m => m !== name);
+                    saveData();
+                    renderAll();
+                    showToast(`已刪除「${name}」`);
+                }
+            );
+        }
+
+        function confirmClearMembers() {
+            if (appData.members.length === 0) {
+                showToast('目前成員名單已為空');
+                return;
+            }
+            openConfirm(
+                '確定清空所有成員嗎？',
+                '清空後需重新新增成員方可繼續記帳。',
+                () => {
+                    appData.members = [];
+                    saveData();
+                    renderAll();
+                    showToast('已清空所有成員');
+                }
+            );
+        }
+
+        // ================= 匯率設定 =================
+        function renderCurrencies() {
+            const container = document.getElementById('currencyList');
+            const hintEl = document.getElementById('rateFormulaHint');
+            if (!container || !hintEl) return;
+
+            const baseInfo = getBaseCurrencyInfo();
+            hintEl.textContent = `以下顯示：1 單位外幣 = ? ${appData.baseCurrency} (${baseInfo.symbol})`;
+
+            container.innerHTML = Object.entries(appData.currencies).map(([code, cur]) => {
+                const isBase = code === appData.baseCurrency;
+                return `
+                    <div class="flex items-center justify-between gap-3 ${isBase ? 'bg-[#EDE9FE] border-[#C4B5FD]' : 'bg-[#F3EFFE] border-[#DDD6FE]'} px-4 py-2.5 rounded-xl border">
+                        <div>
+                            <div class="font-bold text-sm text-[#2E1065] flex items-center gap-2">
+                                <span>${cur.name}</span>
+                                ${isBase ? `<span class="text-[10px] bg-[#7C3AED] text-white px-2 py-0.5 rounded-full">基準貨幣</span>` : ''}
+                            </div>
+                            <div class="text-[11px] text-[#2E1065]/50">1 ${code} ≈ ${cur.rate} ${appData.baseCurrency}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-xs font-medium text-[#2E1065]/60">${baseInfo.symbol}</span>
+                            <input type="number" step="0.0001" min="0.0001" value="${cur.rate}" ${isBase ? 'disabled' : ''}
+                                onchange="updateCurrencyRate('${code}', this.value)"
+                                class="w-24 text-right font-bold text-sm bg-white border border-[#DDD6FE] rounded-lg px-2.5 py-1.5 text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6] disabled:bg-[#EDE9FE] disabled:text-[#7C3AED]">
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateCurrencyRate(code, value) {
+            const rate = parseFloat(value);
+            if (!rate || rate <= 0) {
+                showToast('請輸入大於 0 的匯率');
+                renderCurrencies();
+                return;
+            }
+            appData.currencies[code].rate = rate;
+            saveData();
+            renderAll();
+            showToast(`已更新 ${code} 匯率`);
+        }
+
+        // ================= 新增 / 編輯支出 Modal =================
+        function openExpenseModal(editId = null) {
+            // 若成員名單為空且非編輯舊資料，顯示防呆引導對話框
+            if (!editId && appData.members.length === 0) {
+                document.getElementById('noMemberModal').classList.remove('hidden');
+                return;
+            }
+
+            const modal = document.getElementById('expenseModal');
+            const titleEl = document.getElementById('expenseModalTitle');
+            const idInput = document.getElementById('editingExpenseId');
+            const nameInput = document.getElementById('expenseTitle');
+            const amountInput = document.getElementById('expenseAmount');
+            const currencySelect = document.getElementById('expenseCurrency');
+            const payerSelect = document.getElementById('expensePayer');
+            const dateInput = document.getElementById('expenseDate');
+            const noteInput = document.getElementById('expenseNote');
+            const participantsDiv = document.getElementById('participantsCheckboxes');
+
+            document.getElementById('participantError').classList.add('hidden');
+
+            currencySelect.innerHTML = Object.keys(appData.currencies)
+                .map(code => `<option value="${code}">${code}</option>`)
+                .join('');
+
+            const availableMembers = appData.members.length > 0 ? appData.members : [];
+            const editItem = editId ? appData.expenses.find(x => x.id === editId) : null;
+            const payerPool = new Set(availableMembers);
+            if (editItem && editItem.payer) payerPool.add(editItem.payer);
+
+            payerSelect.innerHTML = Array.from(payerPool)
+                .map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+                .join('');
+
+            let selectedParticipants = [...availableMembers];
+
+            if (editItem) {
+                titleEl.textContent = '編輯支出記錄';
+                idInput.value = editItem.id;
+                nameInput.value = editItem.title;
+                amountInput.value = editItem.amount;
+                currencySelect.value = editItem.currency;
+                payerSelect.value = editItem.payer;
+                dateInput.value = editItem.date || getTodayString();
+                noteInput.value = editItem.note || '';
+                selectedParticipants = editItem.participants;
+                editItem.participants.forEach(p => payerPool.add(p));
+            } else {
+                titleEl.textContent = '新增支出';
+                idInput.value = '';
+                nameInput.value = '';
+                amountInput.value = '';
+                currencySelect.value = appData.baseCurrency;
+                payerSelect.value = availableMembers[0] || '';
+                dateInput.value = getTodayString();
+                noteInput.value = '';
+            }
+
+            participantsDiv.innerHTML = Array.from(payerPool).map(m => {
+                const checked = selectedParticipants.includes(m) ? 'checked' : '';
+                return `
+                    <label class="flex items-center gap-2 bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-3 py-2.5 cursor-pointer hover:bg-[#EDE9FE] has-[:checked]:bg-[#EDE9FE] has-[:checked]:border-[#7C3AED] transition select-none">
+                        <input type="checkbox" name="participant" value="${escapeHtml(m)}" ${checked}
+                            class="w-4 h-4 accent-[#7C3AED] rounded">
+                        <span class="text-sm font-medium text-[#2E1065] truncate">${escapeHtml(m)}</span>
+                    </label>
+                `;
+            }).join('');
+
+            updateLiveBasePreview();
+            modal.classList.remove('hidden');
+        }
+
+        function goToAddMember() {
+            closeModal('noMemberModal');
+            switchTab('settings');
+            const input = document.getElementById('newMemberInput');
+            if (input) {
+                setTimeout(() => input.focus(), 100);
+            }
+        }
+
+        function closeExpenseModal() {
+            document.getElementById('expenseModal').classList.add('hidden');
+        }
+
+        function toggleAllParticipants(state) {
+            document.querySelectorAll('input[name="participant"]').forEach(cb => {
+                cb.checked = state;
+            });
+        }
+
+        function updateLiveBasePreview() {
+            const amount = parseFloat(document.getElementById('expenseAmount').value) || 0;
+            const code = document.getElementById('expenseCurrency').value;
+            const baseAmount = toBase(amount, code);
+            document.getElementById('liveBasePreview').textContent = `折合約 ${formatBaseMoney(baseAmount)} (${appData.baseCurrency})`;
+        }
+
+        function saveExpense(e) {
+            e.preventDefault();
+            const participants = Array.from(document.querySelectorAll('input[name="participant"]:checked')).map(cb => cb.value);
+            if (participants.length === 0) {
+                document.getElementById('participantError').classList.remove('hidden');
+                return;
+            }
+
+            const editId = document.getElementById('editingExpenseId').value;
+            const existing = editId ? appData.expenses.find(x => x.id === editId) : null;
+            const newRecord = {
+                id: editId || 'exp-' + Date.now(),
+                title: document.getElementById('expenseTitle').value.trim(),
+                amount: parseFloat(document.getElementById('expenseAmount').value),
+                currency: document.getElementById('expenseCurrency').value,
+                payer: document.getElementById('expensePayer').value,
+                participants: participants,
+                date: document.getElementById('expenseDate').value || getTodayString(),
+                note: document.getElementById('expenseNote').value.trim(),
+                createdAt: existing ? (existing.createdAt || Date.now()) : Date.now()
+            };
+
+            if (editId) {
+                const idx = appData.expenses.findIndex(x => x.id === editId);
+                if (idx !== -1) appData.expenses[idx] = newRecord;
+                showToast('已更新支出記錄');
+            } else {
+                appData.expenses.push(newRecord);
+                showToast('已新增支出記錄');
+            }
+
+            saveData();
+            closeExpenseModal();
+            renderAll();
+        }
+
+        function confirmDeleteExpense(id) {
+            openConfirm(
+                '確定刪除此筆記錄嗎？',
+                '刪除後分帳結算將會自動重新計算。',
+                () => {
+                    appData.expenses = appData.expenses.filter(x => x.id !== id);
+                    saveData();
+                    renderAll();
+                    showToast('已刪除支出記錄');
+                }
+            );
+        }
+
+        // ================= 自動結算演算法 (Minimum Cash Flow) =================
+        function calculateSettlement() {
+            const paid = {};
+            const shouldPay = {};
+            const allPeople = new Set(appData.members);
+
+            appData.expenses.forEach(exp => {
+                if (exp.payer) allPeople.add(exp.payer);
+                exp.participants.forEach(p => allPeople.add(p));
+            });
+
+            allPeople.forEach(p => {
+                paid[p] = 0;
+                shouldPay[p] = 0;
+            });
+
+            appData.expenses.forEach(exp => {
+                const baseAmount = toBase(exp.amount, exp.currency);
+                if (exp.payer) paid[exp.payer] = (paid[exp.payer] || 0) + baseAmount;
+                const count = exp.participants.length;
+                if (count > 0) {
+                    const share = baseAmount / count;
+                    exp.participants.forEach(p => {
+                        shouldPay[p] = (shouldPay[p] || 0) + share;
+                    });
+                }
+            });
+
+            const summary = [];
+            const debtors = [];
+            const creditors = [];
+
+            allPeople.forEach(name => {
+                const net = paid[name] - shouldPay[name];
+                summary.push({
+                    name,
+                    paid: paid[name],
+                    shouldPay: shouldPay[name],
+                    net
+                });
+                if (net < -0.005) {
+                    debtors.push({ name, amount: -net });
+                } else if (net > 0.005) {
+                    creditors.push({ name, amount: net });
+                }
+            });
+
+            debtors.sort((a, b) => b.amount - a.amount);
+            creditors.sort((a, b) => b.amount - a.amount);
+
+            const transactions = [];
+            let i = 0, j = 0;
+            while (i < debtors.length && j < creditors.length) {
+                const d = debtors[i];
+                const c = creditors[j];
+                const settleAmount = Math.min(d.amount, c.amount);
+
+                if (settleAmount > 0.01) {
+                    transactions.push({
+                        from: d.name,
+                        to: c.name,
+                        amount: settleAmount
+                    });
+                }
+
+                d.amount -= settleAmount;
+                c.amount -= settleAmount;
+
+                if (d.amount < 0.01) i++;
+                if (c.amount < 0.01) j++;
+            }
+
+            return { summary, transactions };
+        }
+
+        function renderSettlement() {
+            const { summary, transactions } = calculateSettlement();
+            const planContainer = document.getElementById('settlementPlanList');
+            const tableBody = document.getElementById('memberSummaryTable');
+            const subtitleEl = document.getElementById('settleSubtitle');
+            const tableTitleEl = document.getElementById('summaryTableTitle');
+            if (!planContainer || !tableBody) return;
+
+            if (subtitleEl) subtitleEl.textContent = `以 ${appData.baseCurrency} 結算，透過最少轉帳次數完成所有分帳`;
+            if (tableTitleEl) tableTitleEl.textContent = `每位成員帳目明細 (${appData.baseCurrency})`;
+
+            if (transactions.length === 0) {
+                planContainer.innerHTML = `
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-6 text-center">
+                        <div class="text-3xl mb-2">🎉</div>
+                        <p class="font-bold text-emerald-800">帳目已結清，無需進行轉帳！</p>
+                    </div>
+                `;
+            } else {
+                planContainer.innerHTML = transactions.map(t => `
+                    <div class="flex items-center justify-between gap-2 bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-4 py-3.5">
+                        <div class="flex items-center gap-2 text-sm sm:text-base font-bold text-[#2E1065] min-w-0">
+                            <span class="bg-rose-100 text-rose-700 px-2.5 py-0.5 rounded-lg truncate">${escapeHtml(t.from)}</span>
+                            <span class="text-[#2E1065]/40 text-xs shrink-0">轉帳給</span>
+                            <span class="bg-emerald-100 text-emerald-700 px-2.5 py-0.5 rounded-lg truncate">${escapeHtml(t.to)}</span>
+                        </div>
+                        <div class="font-bold text-[#6D28D9] text-base sm:text-lg shrink-0">
+                            ${formatBaseMoney(t.amount)}
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            if (summary.length === 0) {
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="py-6 text-center text-sm text-[#2E1065]/50">目前尚無成員與帳目資料</td>
+                    </tr>
+                `;
+            } else {
+                tableBody.innerHTML = summary.map(s => {
+                    const netColor = s.net > 0.005 ? 'text-emerald-600' : (s.net < -0.005 ? 'text-rose-600' : 'text-[#2E1065]/40');
+                    const netPrefix = s.net > 0.005 ? '+' : '';
+                    return `
+                        <tr>
+                            <td class="py-3 font-bold text-[#2E1065]">${escapeHtml(s.name)}</td>
+                            <td class="py-3 text-right text-[#2E1065]/70">${formatMoney(s.paid)}</td>
+                            <td class="py-3 text-right text-[#2E1065]/70">${formatMoney(s.shouldPay)}</td>
+                            <td class="py-3 text-right font-bold ${netColor}">${netPrefix}${formatMoney(s.net)}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+        }
+
+        function copySettlementText() {
+            const { transactions } = calculateSettlement();
+            const total = appData.expenses.reduce((sum, item) => sum + toBase(item.amount, item.currency), 0);
+
+            let text = `✈️ 【${appData.tripTitle}】分帳結算明細 (${appData.baseCurrency})\n`;
+            text += `━━━━━━━━━━━━━━\n`;
+            text += `💰 總支出：${formatBaseMoney(total)}\n\n`;
+
+            if (transactions.length === 0) {
+                text += `🎉 帳目已結清，無需進行轉帳！`;
+            } else {
+                text += `💸 還款方案：\n`;
+                transactions.forEach(t => {
+                    text += `• ${t.from} 應轉帳 ${formatBaseMoney(t.amount)} 給 ${t.to}\n`;
+                });
+            }
+            text += `\n（由旅行分帳計算機自動計算）`;
+
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('已複製結算結果，可貼上至群組分享');
+            } catch (err) {
+                showToast('複製失敗，請手動截圖分享');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // ================= 標題與重置 Modal =================
+        function openEditTitleModal() {
+            document.getElementById('tripTitleInput').value = appData.tripTitle;
+            document.getElementById('editTitleModal').classList.remove('hidden');
+        }
+
+        function saveTripTitle(e) {
+            e.preventDefault();
+            const val = document.getElementById('tripTitleInput').value.trim();
+            if (val) {
+                appData.tripTitle = val;
+                saveData();
+                renderAll();
+                showToast('已更新旅行標題');
+            }
+            closeModal('editTitleModal');
+        }
+
+        function openResetModal() {
+            document.getElementById('resetOptionsModal').classList.remove('hidden');
+        }
+
+        function executeClearAllData() {
+            localStorage.removeItem(STORAGE_KEY);
+            appData = {
+                tripTitle: '我的旅行',
+                baseCurrency: appData.baseCurrency || 'CNY',
+                members: [],
+                currencies: buildRatesForBase(appData.baseCurrency || 'CNY'),
+                expenses: []
+            };
+            saveData();
+            closeModal('resetOptionsModal');
+            renderAll();
+            switchTab('expenses');
+            showToast('已清空所有紀錄');
+        }
+
+        function executeRestoreDemoData() {
+            localStorage.removeItem(STORAGE_KEY);
+            appData = createDefaultData();
+            saveData();
+            closeModal('resetOptionsModal');
+            renderAll();
+            switchTab('expenses');
+            showToast('已恢復為預設示範資料');
+        }
+
+        // ================= 下載所有資料 (CSV / JSON) =================
+        function escapeCsvCell(value) {
+            const str = String(value ?? '');
+            if (/[",\n\r]/.test(str)) {
+                return `"${str.replace(/"/g, '""')}"`;
+            }
+            return str;
+        }
+
+        function triggerFileDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function downloadCSV() {
+            const today = getTodayString();
+            const baseCode = appData.baseCurrency;
+            const lines = [];
+
+            lines.push(`旅行名稱,${escapeCsvCell(appData.tripTitle)}`);
+            lines.push(`結算基準貨幣,${baseCode}`);
+            lines.push(`匯出日期,${today}`);
+            lines.push('');
+            lines.push('【支出明細】');
+            lines.push(['日期', '項目名稱', '幣種', '原幣金額', `匯率 (1外幣=${baseCode})`, `折合 ${baseCode} 金額`, '付款人', '分攤成員', '備註'].map(escapeCsvCell).join(','));
+
+            const sortedExpenses = [...appData.expenses].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+            sortedExpenses.forEach(exp => {
+                const cur = appData.currencies[exp.currency] || { rate: 1 };
+                const rate = exp.currency === baseCode ? 1 : (parseFloat(cur.rate) || 1);
+                const baseAmount = toBase(exp.amount, exp.currency);
+                lines.push([
+                    exp.date || '',
+                    exp.title || '',
+                    exp.currency || '',
+                    Number(exp.amount).toFixed(2),
+                    rate,
+                    baseAmount.toFixed(2),
+                    exp.payer || '',
+                    (exp.participants || []).join('、'),
+                    exp.note || ''
+                ].map(escapeCsvCell).join(','));
+            });
+
+            const { summary, transactions } = calculateSettlement();
+            lines.push('');
+            lines.push(`【每人結算總覽 (${baseCode})】`);
+            lines.push(['成員', '已墊付金額', '應分攤金額', '淨餘額 (+應收 / -應付)'].map(escapeCsvCell).join(','));
+            summary.forEach(s => {
+                lines.push([
+                    s.name,
+                    s.paid.toFixed(2),
+                    s.shouldPay.toFixed(2),
+                    s.net.toFixed(2)
+                ].map(escapeCsvCell).join(','));
+            });
+
+            lines.push('');
+            lines.push(`【最簡化還款方案 (${baseCode})】`);
+            lines.push(['付款人', '收款人', `應轉帳金額 (${baseCode})`].map(escapeCsvCell).join(','));
+            if (transactions.length === 0) {
+                lines.push('帳目已結清，無需進行轉帳');
+            } else {
+                transactions.forEach(t => {
+                    lines.push([
+                        t.from,
+                        t.to,
+                        t.amount.toFixed(2)
+                    ].map(escapeCsvCell).join(','));
+                });
+            }
+
+            const csvContent = '\uFEFF' + lines.join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            triggerFileDownload(blob, `旅行分帳明細_${today}.csv`);
+            showToast('已下載 CSV 檔案');
+        }
+
+        function downloadJSON() {
+            const today = getTodayString();
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                appName: '旅行分帳計算機',
+                data: appData
+            };
+            const jsonContent = JSON.stringify(payload, null, 2);
+            const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8;' });
+            triggerFileDownload(blob, `旅行分帳備份_${today}.json`);
+            showToast('已下載 JSON 備份檔案');
+        }
+
+        function openConfirm(title, message, onConfirm) {
+            document.getElementById('confirmTitle').textContent = title;
+            document.getElementById('confirmMessage').textContent = message;
+            const btn = document.getElementById('confirmActionBtn');
+            btn.onclick = () => {
+                closeModal('confirmModal');
+                onConfirm();
+            };
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            if (el) el.classList.add('hidden');
+        }
+
+        // 初始化
+        window.addEventListener('DOMContentLoaded', () => {
+            renderAll();
+            const titleEl = document.getElementById('tripTitleDisplay');
+            if (titleEl) titleEl.addEventListener('click', openEditTitleModal);
+        });
+    </script>
+</body>
+</html>
