@@ -10,6 +10,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- 載入 Firebase SDK (Compat 版，免打包直接可用) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -54,7 +57,6 @@
             from { opacity: 0; transform: scale(0.96) translateY(8px); }
             to { opacity: 1; transform: scale(1) translateY(0); }
         }
-        /* 隱藏數字輸入框上下箭頭 */
         input[type=number]::-webkit-inner-spin-button,
         input[type=number]::-webkit-outer-spin-button {
             -webkit-appearance: none;
@@ -76,9 +78,14 @@
                             <span class="text-[#6D28D9] mr-1">結算:</span>
                             <select id="headerBaseCurrencySelect" onchange="changeBaseCurrency(this.value)"
                                 class="bg-transparent text-[#2E1065] font-bold focus:outline-none cursor-pointer">
-                                <!-- JavaScript 動態填入 -->
                             </select>
                         </div>
+                        <!-- 雲端同步狀態與複製邀請連結 -->
+                        <button type="button" onclick="copyInviteLink()" id="inviteLinkBtn"
+                            class="inline-flex items-center gap-1 bg-white hover:bg-[#DDD6FE] text-[#6D28D9] border border-[#DDD6FE] rounded-full px-2.5 py-0.5 text-xs font-bold transition">
+                            <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                            <span>複製邀請連結</span>
+                        </button>
                     </div>
                     <!-- 可自訂旅行標題 -->
                     <div class="flex items-center gap-2">
@@ -135,9 +142,7 @@
             </div>
 
             <!-- 支出列表容器 -->
-            <div id="expenseList" class="space-y-3">
-                <!-- JavaScript 動態插入支出卡片 -->
-            </div>
+            <div id="expenseList" class="space-y-3"></div>
 
             <!-- 空白狀態提示 -->
             <div id="emptyExpenseState" class="hidden bg-white rounded-2xl border border-dashed border-[#C4B5FD] p-10 text-center">
@@ -150,6 +155,30 @@
 
         <!-- ================= 分頁二：成員與匯率 ================= -->
         <section id="tab-settings" class="hidden space-y-5">
+            <!-- 卡片零：雲端同步與邀請 -->
+            <div class="bg-white rounded-2xl border border-[#DDD6FE] p-5 space-y-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-[#2E1065] flex items-center gap-2">
+                            <span>雲端同步與邀請</span>
+                            <span id="syncStatusBadge" class="text-[11px] font-bold bg-[#EDE9FE] text-[#6D28D9] px-2 py-0.5 rounded-full">連線中...</span>
+                        </h2>
+                        <p class="text-xs text-[#2E1065]/60 mt-0.5">分享專屬連結給朋友，所有人都能即時同步查看與編輯。</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex-1 min-w-[160px] bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-3.5 py-2 text-xs font-mono text-[#5B21B6] truncate">
+                        房間代碼：<span id="roomIdDisplay" class="font-bold">---</span>
+                    </div>
+                    <button type="button" onclick="copyInviteLink()" class="bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-bold text-xs px-4 py-2.5 rounded-xl transition">
+                        複製邀請連結
+                    </button>
+                    <button type="button" onclick="createNewRoom()" class="bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#5B21B6] border border-[#DDD6FE] font-bold text-xs px-3.5 py-2.5 rounded-xl transition">
+                        開新帳本
+                    </button>
+                </div>
+            </div>
+
             <!-- 卡片一：旅行成員管理 -->
             <div class="bg-white rounded-2xl border border-[#DDD6FE] p-5">
                 <div class="flex items-center justify-between gap-2 mb-4">
@@ -162,7 +191,6 @@
                     </button>
                 </div>
 
-                <!-- 新增成員表單 -->
                 <form onsubmit="addMember(event)" class="flex gap-2 mb-4">
                     <input type="text" id="newMemberInput" placeholder="輸入成員名稱，例如：成員A" maxlength="12"
                         class="flex-1 bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-4 py-2.5 text-sm text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6] transition">
@@ -171,10 +199,7 @@
                     </button>
                 </form>
 
-                <!-- 成員標籤列表 -->
-                <div id="memberList" class="flex flex-wrap gap-2">
-                    <!-- JavaScript 動態插入成員 -->
-                </div>
+                <div id="memberList" class="flex flex-wrap gap-2"></div>
             </div>
 
             <!-- 卡片二：結算貨幣與匯率設定 -->
@@ -184,12 +209,10 @@
                         <h2 class="text-base font-bold text-[#2E1065]">結算貨幣與匯率設定</h2>
                         <p class="text-xs text-[#2E1065]/60">自由選擇結算時使用的基準貨幣，匯率將自動換算</p>
                     </div>
-                    <!-- 選擇結算基準貨幣 -->
                     <div class="flex items-center gap-2 bg-[#EDE9FE] px-3 py-2 rounded-xl border border-[#DDD6FE] shrink-0">
                         <label for="baseCurrencySelect" class="text-xs font-bold text-[#5B21B6] whitespace-nowrap">結算貨幣：</label>
                         <select id="baseCurrencySelect" onchange="changeBaseCurrency(this.value)"
                             class="bg-white border border-[#DDD6FE] rounded-lg px-2.5 py-1 text-sm font-bold text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
-                            <!-- JavaScript 動態填入 -->
                         </select>
                     </div>
                 </div>
@@ -201,9 +224,7 @@
                     </button>
                 </div>
 
-                <div id="currencyList" class="space-y-2.5">
-                    <!-- JavaScript 動態插入匯率輸入框 -->
-                </div>
+                <div id="currencyList" class="space-y-2.5"></div>
             </div>
 
             <!-- 卡片三：資料管理與備份 -->
@@ -231,7 +252,6 @@
 
         <!-- ================= 分頁三：結算明細 ================= -->
         <section id="tab-settle" class="hidden space-y-5">
-            <!-- 還款方案（最簡化轉帳） -->
             <div class="bg-white rounded-2xl border border-[#DDD6FE] p-5">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
                     <div>
@@ -252,12 +272,9 @@
                     </div>
                 </div>
 
-                <div id="settlementPlanList" class="space-y-2.5">
-                    <!-- JavaScript 動態填入 -->
-                </div>
+                <div id="settlementPlanList" class="space-y-2.5"></div>
             </div>
 
-            <!-- 每位成員帳目總覽表 -->
             <div class="bg-white rounded-2xl border border-[#DDD6FE] p-5">
                 <h2 id="summaryTableTitle" class="text-base font-bold text-[#2E1065] mb-3">每位成員帳目明細</h2>
                 <div class="overflow-x-auto">
@@ -270,9 +287,7 @@
                                 <th class="pb-2.5 text-right font-bold">淨餘額</th>
                             </tr>
                         </thead>
-                        <tbody id="memberSummaryTable" class="divide-y divide-[#EDE9FE]">
-                            <!-- JavaScript 動態填入 -->
-                        </tbody>
+                        <tbody id="memberSummaryTable" class="divide-y divide-[#EDE9FE]"></tbody>
                     </table>
                 </div>
                 <p class="mt-3 text-[11px] text-[#2E1065]/50">※ 淨餘額為正數（+）代表應收回金額；負數（-）代表應補回金額。</p>
@@ -300,20 +315,17 @@
             <form onsubmit="saveExpense(event)" class="space-y-4">
                 <input type="hidden" id="editingExpenseId" value="">
 
-                <!-- 項目名稱 -->
                 <div>
                     <label for="expenseTitle" class="block text-sm font-bold text-[#2E1065] mb-1.5">項目名稱</label>
                     <input type="text" id="expenseTitle" required maxlength="30" placeholder="例如：火鍋晚餐、地鐵車票"
                         class="w-full bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-4 py-3 text-sm text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
                 </div>
 
-                <!-- 金額與幣種 -->
                 <div>
                     <label for="expenseAmount" class="block text-sm font-bold text-[#2E1065] mb-1.5">金額與幣種</label>
                     <div class="flex gap-2">
                         <select id="expenseCurrency" onchange="updateLiveBasePreview()"
                             class="w-28 bg-[#EDE9FE] border border-[#DDD6FE] rounded-xl px-3 py-3 text-sm font-bold text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
-                            <!-- JavaScript 動態填入 -->
                         </select>
                         <input type="number" id="expenseAmount" required step="0.01" min="0.01" placeholder="0.00" oninput="updateLiveBasePreview()"
                             class="flex-1 bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-4 py-3 text-base font-bold text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
@@ -323,13 +335,11 @@
                     </div>
                 </div>
 
-                <!-- 付款人與日期 -->
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label for="expensePayer" class="block text-sm font-bold text-[#2E1065] mb-1.5">付款人</label>
                         <select id="expensePayer" required
                             class="w-full bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-3 py-3 text-sm font-medium text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
-                            <!-- JavaScript 動態填入 -->
                         </select>
                     </div>
                     <div>
@@ -339,7 +349,6 @@
                     </div>
                 </div>
 
-                <!-- 參與分攤成員 -->
                 <div>
                     <div class="flex items-center justify-between mb-2">
                         <label class="text-sm font-bold text-[#2E1065]">參與分攤成員（平均分攤）</label>
@@ -349,20 +358,16 @@
                             <button type="button" onclick="toggleAllParticipants(false)" class="text-xs font-medium text-[#2E1065]/50 hover:underline">取消全選</button>
                         </div>
                     </div>
-                    <div id="participantsCheckboxes" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        <!-- JavaScript 動態填入 -->
-                    </div>
+                    <div id="participantsCheckboxes" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
                     <p id="participantError" class="hidden text-xs text-rose-600 font-medium mt-1.5">請至少選擇一位參與分攤的成員！</p>
                 </div>
 
-                <!-- 備註 -->
                 <div>
                     <label for="expenseNote" class="block text-sm font-bold text-[#2E1065] mb-1.5">備註（選填）</label>
                     <input type="text" id="expenseNote" maxlength="60" placeholder="例如：已包含服務費、現金付款"
                         class="w-full bg-[#F3EFFE] border border-[#DDD6FE] rounded-xl px-4 py-2.5 text-sm text-[#2E1065] focus:outline-none focus:ring-2 focus:ring-[#8B5CF6]">
                 </div>
 
-                <!-- 按鈕區 -->
                 <div class="pt-2 flex gap-3">
                     <button type="button" onclick="closeExpenseModal()" class="flex-1 bg-[#EDE9FE] hover:bg-[#DDD6FE] text-[#2E1065] font-bold py-3.5 rounded-xl text-sm transition">
                         取消
@@ -439,9 +444,130 @@
     </div>
 
     <script>
-        // ================= 資料結構與預設參考匯率 =================
-        const STORAGE_KEY = 'hk_travel_split_bill_v3_blank';
+        // ================= Firebase 設定與即時同步初始化 =================
+        const firebaseConfig = {
+            apiKey: "AIzaSyBLWsjTCnIYnZgdZkEHvq6fr-H3_vOzMpM",
+            authDomain: "travel-expense-splitter-4d567.firebaseapp.com",
+            databaseURL: "https://travel-expense-splitter-4d567-default-rtdb.firebaseio.com",
+            projectId: "travel-expense-splitter-4d567",
+            storageBucket: "travel-expense-splitter-4d567.firebasestorage.app",
+            messagingSenderId: "441219195213",
+            appId: "1:441219195213:web:64bc843782dc56064b9704",
+            measurementId: "G-PB4SQTV2TK"
+        };
 
+        let db = null;
+        let tripRef = null;
+        let isRemoteUpdate = false;
+        let roomId = getOrCreateRoomId();
+        const STORAGE_KEY = `hk_travel_split_bill_v3_${roomId}`;
+
+        function generateRoomId() {
+            return 'trip-' + Math.random().toString(36).substring(2, 8);
+        }
+
+        function getOrCreateRoomId() {
+            const params = new URLSearchParams(window.location.search);
+            let id = params.get('trip');
+            if (!id) {
+                id = localStorage.getItem('last_travel_room_id') || generateRoomId();
+                const newUrl = `${window.location.pathname}?trip=${id}`;
+                window.history.replaceState({}, '', newUrl);
+            }
+            id = id.replace(/[^a-zA-Z0-9_-]/g, '');
+            localStorage.setItem('last_travel_room_id', id);
+            return id;
+        }
+
+        function updateSyncStatus(status, text) {
+            const dot = document.getElementById('syncStatusDot');
+            const badge = document.getElementById('syncStatusBadge');
+            if (dot) {
+                dot.className = 'w-2 h-2 rounded-full ' + (
+                    status === 'online' ? 'bg-emerald-500' :
+                    status === 'error' ? 'bg-rose-500' : 'bg-amber-400'
+                );
+            }
+            if (badge) {
+                badge.textContent = text;
+            }
+        }
+
+        function initFirebase() {
+            const roomDisplay = document.getElementById('roomIdDisplay');
+            if (roomDisplay) roomDisplay.textContent = roomId;
+
+            try {
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.database();
+                tripRef = db.ref(`trips/${roomId}`);
+
+                // 監聽連線狀態
+                db.ref('.info/connected').on('value', (snap) => {
+                    if (snap.val() === true) {
+                        updateSyncStatus('online', '已即時連線');
+                    } else {
+                        updateSyncStatus('offline', '離線模式');
+                    }
+                });
+
+                // 監聽雲端帳本變化（任何人修改，所有人即時同步）
+                tripRef.on('value', (snapshot) => {
+                    const val = snapshot.val();
+                    if (!val) {
+                        // 雲端尚未有此房間資料，上傳目前本地初始資料
+                        tripRef.set(appData).catch(() => {});
+                        return;
+                    }
+                    isRemoteUpdate = true;
+                    appData = normalizeData(val);
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+                    renderAll();
+                    isRemoteUpdate = false;
+                }, (err) => {
+                    console.error('Firebase 讀取錯誤:', err);
+                    updateSyncStatus('error', '同步失敗');
+                });
+            } catch (e) {
+                console.error('Firebase 初始化失敗:', e);
+                updateSyncStatus('error', '僅本機儲存');
+            }
+        }
+
+        function copyInviteLink() {
+            const url = `${window.location.origin}${window.location.pathname}?trip=${roomId}`;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(() => {
+                    showToast('已複製邀請連結，貼到群組即可同步編輯！');
+                }).catch(() => fallbackCopy(url));
+            } else {
+                fallbackCopy(url);
+            }
+        }
+
+        function fallbackCopy(text) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('已複製邀請連結，貼到群組即可同步編輯！');
+            } catch (err) {
+                showToast('複製失敗，請直接複製網址列分享');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function createNewRoom() {
+            const newId = generateRoomId();
+            localStorage.setItem('last_travel_room_id', newId);
+            window.location.href = `${window.location.pathname}?trip=${newId}`;
+        }
+
+        // ================= 資料結構與預設參考匯率 =================
         const DEFAULT_CURRENCIES = {
             HKD: { name: '港幣 HKD', symbol: 'HK$', rateToHKD: 1 },
             CNY: { name: '人民幣 CNY', symbol: '¥', rateToHKD: 1.07 },
@@ -488,37 +614,49 @@
             };
         }
 
+        function normalizeData(parsed) {
+            const baseCurrency = (parsed.baseCurrency && DEFAULT_CURRENCIES[parsed.baseCurrency]) ? parsed.baseCurrency : 'CNY';
+            const defaultRates = buildRatesForBase(baseCurrency);
+            const mergedCurrencies = { ...defaultRates };
+            if (parsed.currencies) {
+                Object.keys(DEFAULT_CURRENCIES).forEach(code => {
+                    if (parsed.currencies[code] && parseFloat(parsed.currencies[code].rate) > 0) {
+                        mergedCurrencies[code] = {
+                            ...defaultRates[code],
+                            rate: parseFloat(parsed.currencies[code].rate)
+                        };
+                    }
+                });
+            }
+            mergedCurrencies[baseCurrency].rate = 1;
+
+            const expensesArr = Array.isArray(parsed.expenses)
+                ? parsed.expenses
+                : (parsed.expenses ? Object.values(parsed.expenses) : []);
+            const membersArr = Array.isArray(parsed.members)
+                ? parsed.members
+                : (parsed.members ? Object.values(parsed.members) : []);
+
+            return {
+                tripTitle: parsed.tripTitle || '我的旅行',
+                baseCurrency,
+                members: membersArr,
+                currencies: mergedCurrencies,
+                expenses: expensesArr.map(exp => ({
+                    ...exp,
+                    participants: Array.isArray(exp.participants) ? exp.participants : []
+                }))
+            };
+        }
+
         let appData = loadData();
         let activeTab = 'expenses';
 
-        // ================= 本地儲存 (localStorage) =================
         function loadData() {
             try {
                 const raw = localStorage.getItem(STORAGE_KEY);
                 if (!raw) return createDefaultData();
-                const parsed = JSON.parse(raw);
-                const baseCurrency = (parsed.baseCurrency && DEFAULT_CURRENCIES[parsed.baseCurrency]) ? parsed.baseCurrency : 'CNY';
-                const defaultRates = buildRatesForBase(baseCurrency);
-                const mergedCurrencies = { ...defaultRates };
-                if (parsed.currencies) {
-                    Object.keys(DEFAULT_CURRENCIES).forEach(code => {
-                        if (parsed.currencies[code] && parseFloat(parsed.currencies[code].rate) > 0) {
-                            mergedCurrencies[code] = {
-                                ...defaultRates[code],
-                                rate: parseFloat(parsed.currencies[code].rate)
-                            };
-                        }
-                    });
-                }
-                mergedCurrencies[baseCurrency].rate = 1;
-
-                return {
-                    tripTitle: parsed.tripTitle || '我的旅行',
-                    baseCurrency,
-                    members: Array.isArray(parsed.members) ? parsed.members : [],
-                    currencies: mergedCurrencies,
-                    expenses: Array.isArray(parsed.expenses) ? parsed.expenses : []
-                };
+                return normalizeData(JSON.parse(raw));
             } catch (e) {
                 console.error('讀取本地資料失敗:', e);
                 return createDefaultData();
@@ -528,6 +666,12 @@
         function saveData() {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+                if (tripRef && !isRemoteUpdate) {
+                    tripRef.set(appData).catch((err) => {
+                        console.error('寫入 Firebase 失敗:', err);
+                        showToast('雲端同步失敗，已暫存於本機');
+                    });
+                }
             } catch (e) {
                 console.error('儲存資料失敗:', e);
             }
@@ -850,7 +994,6 @@
 
         // ================= 新增 / 編輯支出 Modal =================
         function openExpenseModal(editId = null) {
-            // 若成員名單為空且非編輯舊資料，顯示防呆引導對話框
             if (!editId && appData.members.length === 0) {
                 document.getElementById('noMemberModal').classList.remove('hidden');
                 return;
@@ -996,7 +1139,7 @@
             );
         }
 
-        // ================= 自動結算演算法 (Minimum Cash Flow) =================
+        // ================= 自動結算演算法 =================
         function calculateSettlement() {
             const paid = {};
             const shouldPay = {};
@@ -1197,16 +1340,6 @@
             showToast('已清空所有紀錄');
         }
 
-        function executeRestoreDemoData() {
-            localStorage.removeItem(STORAGE_KEY);
-            appData = createDefaultData();
-            saveData();
-            closeModal('resetOptionsModal');
-            renderAll();
-            switchTab('expenses');
-            showToast('已恢復為預設示範資料');
-        }
-
         // ================= 下載所有資料 (CSV / JSON) =================
         function escapeCsvCell(value) {
             const str = String(value ?? '');
@@ -1296,6 +1429,7 @@
             const payload = {
                 exportedAt: new Date().toISOString(),
                 appName: '旅行分帳計算機',
+                roomId,
                 data: appData
             };
             const jsonContent = JSON.stringify(payload, null, 2);
@@ -1323,6 +1457,7 @@
         // 初始化
         window.addEventListener('DOMContentLoaded', () => {
             renderAll();
+            initFirebase();
             const titleEl = document.getElementById('tripTitleDisplay');
             if (titleEl) titleEl.addEventListener('click', openEditTitleModal);
         });
